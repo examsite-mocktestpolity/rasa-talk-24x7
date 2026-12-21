@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RaSa Talk — Global Chat & Call</title>
+  <style>
+    body { margin:0; font-family:system-ui,sans-serif; background:#0b1120; color:#f8fafc; }
+    header { padding:12px 16px; background:#111827; border-bottom:1px solid #1f2937; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    main { max-width:920px; margin:16px auto; padding:0 14px; display:grid; gap:14px; }
+    .card { background:#111827; border:1px solid #1f2937; border-radius:12px; padding:14px; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    input, select, textarea, button { padding:9px 12px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#fff; font-family:inherit; }
+    textarea { width:100%; box-sizing:border-box; min-height:66px; }
+    button { background:#16a34a; border:none; font-weight:600; cursor:pointer; }
+    button.blue { background:#2563eb; }
+    button.red { background:#b91c1c; }
+    .pill { font-size:12px; padding:3px 9px; border-radius:999px; background:#1e293b; color:#93c5fd; }
+    .note { font-size:12px; color:#fbbf24; }
+    video { width:100%; max-width:360px; aspect-ratio:16/9; background:#020617; border-radius:10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>RaSa Talk</strong>
+    <span id="netBadge" class="pill">Connecting...</span>
+    <select id="scope">
+      <option value="WORLD">Online: World</option>
+      <option value="INDIA">Online: All India</option>
+      <option value="OFFLINE_NEARBY">Offline: Nearby Fallback</option>
+    </select>
+    <span class="pill">Phone Hidden</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="row">
+        <input id="nick" placeholder="Display Name (no phone number)" />
+        <input id="room" placeholder="Room / Topic (e.g., Family, Help)" />
+      </div>
+      <div class="row">
+        <textarea id="msg" placeholder="RaSa Talk par message likho (personal address/number mat daalo)..."></textarea>
+      </div>
+      <div class="row">
+        <button id="sendBtn">Send Global Chat</button>
+        <button class="blue" id="voiceBtn">Voice Check</button>
+        <button class="blue" id="videoBtn">Video Check</button>
+        <button class="red" id="stopBtn">Stop Call</button>
+      </div>
+      <div id="mediaBox" class="row" style="display:none; align-items:center;">
+        <video id="preview" autoplay playsinline muted></video>
+        <span id="callStatus" class="note">Local preview ready.</span>
+      </div>
+      <p id="statusNote" class="note">Global sync active via Supabase.</p>
+    </section>
+
+    <section id="feed" style="display:grid; gap:10px;"></section>
+  </main>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'https://jjhjvjbknamiboygqzvs.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_JtvwBbc38JD3KBjJC9IGAA_5BH2Rau8';
+
+    const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+    const POSTS_KEY = 'rasa_talk_cache_v1';
+    const BLK_KEY = 'rasa_talk_blocked_v1';
+    let posts = JSON.parse(localStorage.getItem(POSTS_KEY) || '[]');
+    let stream = null;
+
+    const getBlk = () => new Set(JSON.parse(localStorage.getItem(BLK_KEY) || '[]'));
+    const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const jsEsc = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+    function setBadge(text) {
+      document.getElementById('netBadge').textContent = text;
+    }
+
+    function render() {
+      const scope = document.getElementById('scope').value;
+      const blk = getBlk();
+      const visible = posts.filter(p => !blk.has(p.nick) && (scope === 'OFFLINE_NEARBY' ? true : p.scope === scope));
+      document.getElementById('feed').innerHTML = visible.map(p => `
+        <article class="card">
+          <div>
+            <span class="pill">${esc(p.scope)}</span>
+            <span class="pill">${esc(p.room)}</span>
+            <strong>${esc(p.nick)}</strong>
+          </div>
+          <p style="margin:8px 0;">${esc(p.text)}</p>
+          <button class="red" onclick="blockUser('${jsEsc(p.nick)}')">Block & Report</button>
+        </article>
+      `).join('') || '<div class="card" style="color:#94a3b8;">Is mode mein abhi koi message nahi hai.</div>';
+    }
+
+    window.blockUser = (nick) => {
+      const s = getBlk();
+      s.add(nick);
+      localStorage.setItem(BLK_KEY, JSON.stringify([...s]));
+      render();
+    };
+
+    async function loadMessages() {
+      if (!navigator.onLine) {
+        setBadge('OFFLINE (Local Cache)');
+        render();
+        return;
+      }
+      const { data, error } = await sb
+        .from('messages')
+        .select('*')
+        .order('id', { ascending: false })
+        .limit(50);
+
+      if (error) {
+        setBadge('LOCAL FALLBACK');
+        document.getElementById('statusNote').textContent = 'DB error: ' + error.message;
+      } else {
+        posts = data || [];
+        localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
+        setBadge('ONLINE (Global Live)');
+        document.getElementById('statusNote').textContent = 'Global sync active via Supabase.';
+      }
+      render();
+    }
+
+    document.getElementById('sendBtn').onclick = async () => {
+      const nick = (document.getElementById('nick').value.trim() || 'Guest').slice(0, 24);
+      const room = (document.getElementById('room').value.trim() || 'General').slice(0, 24);
+      const text = document.getElementById('msg').value.trim();
+      if (!text) return;
+      const scope = navigator.onLine ? document.getElementById('scope').value : 'OFFLINE_NEARBY';
+
+      document.getElementById('msg').value = '';
+
+      if (!navigator.onLine) {
+        posts = [{ id: Date.now(), nick, room, scope, text }, ...posts];
+        localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
+        render();
+        return;
+      }
+
+      const { error } = await sb.from('messages').insert([{ nick, room, scope, text }]);
+      if (error) {
+        document.getElementById('statusNote').textContent = 'Send error: ' + error.message;
+      } else {
+        await loadMessages();
+      }
+    };
+
+    async function startMedia(withVideo) {
+      if (!navigator.onLine) return;
+      stopMedia();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+        document.getElementById('mediaBox').style.display = 'flex';
+        document.getElementById('preview').srcObject = stream;
+        document.getElementById('callStatus').textContent = withVideo ? 'Video + Mic active (local preview only).' : 'Mic active (local preview only).';
+      } catch {
+        document.getElementById('callStatus').textContent = 'Permission denied or device not found.';
+      }
+    }
+
+    function stopMedia() {
+      stream?.getTracks().forEach(t => t.stop());
+      stream = null;
+      document.getElementById('preview').srcObject = null;
+      document.getElementById('mediaBox').style.display = 'none';
+    }
+
+    document.getElementById('voiceBtn').onclick = () => startMedia(false);
+    document.getElementById('videoBtn').onclick = () => startMedia(true);
+    document.getElementById('stopBtn').onclick = stopMedia;
+    document.getElementById('scope').onchange = render;
+
+    sb.channel('rasa-messages')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
+        if (!posts.some(p => p.id === payload.new.id)) {
+          posts = [payload.new, ...posts];
+          localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
+          render();
+        }
+      })
+      .subscribe();
+
+    window.addEventListener('online', loadMessages);
+    window.addEventListener('offline', () => setBadge('OFFLINE (Local Cache)'));
+    render();
+    loadMessages();
+  </script>
+</body>
+</html>
