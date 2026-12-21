@@ -221,6 +221,7 @@
   <script type="module">
     import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+    // Apna Supabase URL aur Key yahan daalo (ya app ke "Setup / Key" button se save karo)
     const DEFAULT_SUPABASE_URL = 'https://jjhjvjbknamiboygqzvs.supabase.co';
     const DEFAULT_SUPABASE_KEY = 'YAHAN_POORI_PUBLISHABLE_KEY_PASTE_KARO';
 
@@ -524,3 +525,228 @@
         localStorage.setItem(CACHE_KEY, JSON.stringify(posts));
       }
       if (id !== null && id !== undefined) {
+        try {
+          await sb.from('messages').update({ text: packPayload({ text: '', dmTo: '', media: null, deletedAll: true }) }).eq('id', id);
+        } catch {}
+      }
+      try { await signalChannel.send({ type: 'broadcast', event: 'delete_all', payload: { key } }); } catch {}
+      await renderFeed();
+    };
+
+    window.__block = (nick) => {
+      if (!nick) return;
+      blockedUsers.add(nick.toLowerCase());
+      saveSets();
+      renderFeed();
+    };
+
+    el('mediaInput').onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) { attachedMedia = null; el('mediaName').textContent = ''; return; }
+      if (file.size > 1.5 * 1024 * 1024) {
+        el('statusNote').textContent = '1.5 MB se chhoti file chuno (inline DB sync ke liye).';
+        e.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        attachedMedia = { name: file.name, type: file.type || 'application/octet-stream', dataUrl: reader.result };
+        el('mediaName').textContent = file.name;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    el('sendBtn').onclick = async () => {
+      const nick = el('nick').value.trim() || 'Guest';
+      const room = el('room').value.trim() || 'General';
+      const text = el('msg').value.trim();
+      const dmTo = activeTab === 'DM' ? el('dmTarget').value.trim() : '';
+
+      if (activeTab === 'DM' && !dmTo) {
+        el('statusNote').textContent = 'Personal DM ke liye naam daalo.';
+        return;
+      }
+      if (!text && !attachedMedia) {
+        el('statusNote').textContent = 'Message ya media chuno.';
+        return;
+      }
+      if (el('scope').value === 'PRIVATE_ROOM' && !el('pin').value.trim()) {
+        el('statusNote').textContent = 'Private Room ke liye PIN daalo.';
+        return;
+      }
+
+      const scopeKey = await getCurrentScopeKey();
+      const packed = packPayload({ text, dmTo, media: attachedMedia, deletedAll: false });
+      saveProfile();
+
+      try {
+        const { data, error } = await sb
+          .from('messages')
+          .insert([{ nick, room, scope: scopeKey, text: packed }])
+          .select()
+          .single();
+        if (error) throw error;
+        if (data && !posts.some((p) => p.id === data.id)) {
+          posts = [data, ...posts];
+          localStorage.setItem(CACHE_KEY, JSON.stringify(posts));
+        }
+        el('msg').value = '';
+        el('mediaInput').value = '';
+        attachedMedia = null;
+        el('mediaName').textContent = '';
+        el('statusNote').textContent = 'Sent!';
+        await renderFeed();
+      } catch (e) {
+        el('statusNote').textContent = 'Send error: ' + (e.message || e);
+      }
+    };
+
+    async function createPeer(roomKey) {
+      const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          signalChannel.send({ type: 'broadcast', event: 'ice', payload: { from: clientId, roomKey, candidate: ev.candidate } });
+        }
+      };
+      pc.ontrack = (ev) => {
+        el('remoteVideo').srcObject = ev.streams[0];
+      };
+      if (localStream) {
+        localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+      }
+      return pc;
+    }
+
+    async function startCall(withVideo) {
+      const roomKey = await getCallRoomKey();
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+      el('localVideo').srcObject = localStream;
+      el('callBox').style.display = 'block';
+      el('callStatus').textContent = 'Calling...';
+      peerConn = await createPeer(roomKey);
+      const offer = await peerConn.createOffer();
+      await peerConn.setLocalDescription(offer);
+      await signalChannel.send({
+        type: 'broadcast',
+        event: 'offer',
+        payload: { from: clientId, caller: el('nick').value.trim() || 'Guest', roomKey, withVideo, sdp: offer }
+      });
+    }
+
+    el('voiceCallBtn').onclick = () => startCall(false).catch((e) => { el('statusNote').textContent = 'Call error: ' + e.message; });
+    el('videoCallBtn').onclick = () => startCall(true).catch((e) => { el('statusNote').textContent = 'Call error: ' + e.message; });
+
+    el('acceptCallBtn').onclick = async () => {
+      if (!pendingOffer) return;
+      const roomKey = pendingOffer.roomKey;
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: Boolean(pendingOffer.withVideo) });
+      el('localVideo').srcObject = localStream;
+      peerConn = await createPeer(roomKey);
+      await peerConn.setRemoteDescription(new RTCSessionDescription(pendingOffer.sdp));
+      for (const c of pendingIce) await peerConn.addIceCandidate(new RTCIceCandidate(c));
+      pendingIce = [];
+      const answer = await peerConn.createAnswer();
+      await peerConn.setLocalDescription(answer);
+      await signalChannel.send({
+        type: 'broadcast',
+        event: 'answer',
+        payload: { from: clientId, to: pendingOffer.from, roomKey, sdp: answer }
+      });
+      el('acceptCallBtn').style.display = 'none';
+      el('callStatus').textContent = 'Call connected!';
+      pendingOffer = null;
+    };
+
+    function stopCall(notify = true) {
+      if (notify) {
+        getCallRoomKey().then((roomKey) => {
+          signalChannel?.send({ type: 'broadcast', event: 'hangup', payload: { from: clientId, roomKey } });
+        });
+      }
+      peerConn?.close();
+      peerConn = null;
+      localStream?.getTracks().forEach((t) => t.stop());
+      localStream = null;
+      el('localVideo').srcObject = null;
+      el('remoteVideo').srcObject = null;
+      el('callBox').style.display = 'none';
+      el('acceptCallBtn').style.display = 'none';
+      isMuted = false;
+      isCamOff = false;
+      el('muteBtn').textContent = 'Mute';
+      el('camBtn').textContent = 'Cam Off';
+    }
+
+    el('hangupBtn').onclick = () => stopCall(true);
+    el('muteBtn').onclick = () => {
+      if (!localStream) return;
+      isMuted = !isMuted;
+      localStream.getAudioTracks().forEach((t) => (t.enabled = !isMuted));
+      el('muteBtn').textContent = isMuted ? 'Unmute' : 'Mute';
+    };
+    el('camBtn').onclick = () => {
+      if (!localStream) return;
+      isCamOff = !isCamOff;
+      localStream.getVideoTracks().forEach((t) => (t.enabled = !isCamOff));
+      el('camBtn').textContent = isCamOff ? 'Cam On' : 'Cam Off';
+    };
+
+    el('toggleSetupBtn').onclick = () => {
+      el('setupCard').style.display = el('setupCard').style.display === 'none' ? 'block' : 'none';
+    };
+    el('closeSetupBtn').onclick = () => { el('setupCard').style.display = 'none'; };
+    el('saveSetupBtn').onclick = async () => {
+      const nick = el('setupNick').value.trim();
+      const url = el('setupUrl').value.trim();
+      const key = el('setupKey').value.trim();
+      if (nick) el('nick').value = nick;
+      localStorage.setItem(CONFIG_KEY, JSON.stringify({ url, key }));
+      saveProfile();
+      cfg = getConfig();
+      sb = createClient(cfg.url, cfg.key);
+      initRealtime();
+      el('setupCard').style.display = 'none';
+      await loadMessages();
+    };
+
+    el('tabRoom').onclick = () => { activeTab = 'ROOM'; updateTabsUI(); renderFeed(); };
+    el('tabDm').onclick = () => { activeTab = 'DM'; updateTabsUI(); renderFeed(); };
+    el('openDmBtn').onclick = () => { saveProfile(); renderFeed(); };
+    el('scope').onchange = () => { updateScopeUI(); saveProfile(); renderFeed(); };
+    el('pin').oninput = () => renderFeed();
+    el('room').oninput = () => saveProfile();
+    el('nick').oninput = () => { el('setupNick').value = el('nick').value; saveProfile(); renderFeed(); };
+    el('dmTarget').oninput = () => { saveProfile(); renderFeed(); };
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstall = e;
+      el('installBtn').style.display = 'inline-block';
+    });
+    el('installBtn').onclick = async () => {
+      if (!deferredInstall) return;
+      deferredInstall.prompt();
+      await deferredInstall.userChoice;
+      deferredInstall = null;
+      el('installBtn').style.display = 'none';
+    };
+
+    const prof = safeParse(localStorage.getItem(PROFILE_KEY), {});
+    if (prof.nick) { el('nick').value = prof.nick; el('setupNick').value = prof.nick; }
+    if (prof.room) el('room').value = prof.room;
+    if (prof.scope) el('scope').value = prof.scope;
+    if (prof.dmTarget) el('dmTarget').value = prof.dmTarget;
+    if (cfg.url !== DEFAULT_SUPABASE_URL) el('setupUrl').value = cfg.url;
+    if (cfg.key !== DEFAULT_SUPABASE_KEY) el('setupKey').value = cfg.key;
+    if (prof.nick && cfg.key !== DEFAULT_SUPABASE_KEY) el('setupCard').style.display = 'none';
+
+    updateScopeUI();
+    updateTabsUI();
+    initRealtime();
+    await renderFeed();
+    await loadMessages();
+  </script>
+</body>
+</html>
+
+```
