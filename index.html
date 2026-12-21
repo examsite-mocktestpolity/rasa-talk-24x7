@@ -1,193 +1,526 @@
-<!DOCTYPE html>
+```html
+<!doctype html>
 <html lang="hi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RaSa Talk — Global Chat & Call</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>RaSa Talk</title>
   <style>
-    body { margin:0; font-family:system-ui,sans-serif; background:#0b1120; color:#f8fafc; }
-    header { padding:12px 16px; background:#111827; border-bottom:1px solid #1f2937; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    main { max-width:920px; margin:16px auto; padding:0 14px; display:grid; gap:14px; }
-    .card { background:#111827; border:1px solid #1f2937; border-radius:12px; padding:14px; }
-    .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
-    input, select, textarea, button { padding:9px 12px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#fff; font-family:inherit; }
-    textarea { width:100%; box-sizing:border-box; min-height:66px; }
-    button { background:#16a34a; border:none; font-weight:600; cursor:pointer; }
-    button.blue { background:#2563eb; }
-    button.red { background:#b91c1c; }
-    .pill { font-size:12px; padding:3px 9px; border-radius:999px; background:#1e293b; color:#93c5fd; }
-    .note { font-size:12px; color:#fbbf24; }
-    video { width:100%; max-width:360px; aspect-ratio:16/9; background:#020617; border-radius:10px; }
+    :root {
+      --bg: #0b1020;
+      --card: #111827;
+      --muted: #94a3b8;
+      --text: #f8fafc;
+      --accent: #22c55e;
+      --blue: #2563eb;
+      --purple: #7c3aed;
+      --danger: #ef4444;
+      --border: #243044;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: rgba(15, 23, 42, 0.94);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+    .brand-group, .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    main { max-width: 960px; margin: 16px auto; padding: 0 14px 48px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .setup-box {
+      border-color: #3b82f6;
+      background: linear-gradient(180deg, rgba(37, 99, 235, 0.14), rgba(17, 24, 39, 0.98));
+    }
+    input, select, textarea, button {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: var(--text);
+      padding: 10px 12px;
+    }
+    input, select { min-width: 150px; }
+    textarea { width: 100%; min-height: 78px; resize: vertical; }
+    button {
+      cursor: pointer;
+      border: none;
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+    }
+    button.blue { background: var(--blue); color: #fff; }
+    button.purple { background: var(--purple); color: #fff; }
+    button.red { background: var(--danger); color: #fff; }
+    button.ghost {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      font-weight: 600;
+    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+    .tab-btn.active { background: var(--blue); color: #fff; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .post {
+      background: #0f172a;
+      border: 1px solid #243044;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .tag {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      color: #93c5fd;
+    }
+    .media-preview img, .media-preview video, .media-preview audio {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 10px;
+      margin-top: 8px;
+      display: block;
+    }
+    .call-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    video {
+      width: 100%;
+      background: #020617;
+      border-radius: 10px;
+      border: 1px solid #334155;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   </style>
 </head>
 <body>
   <header>
-    <strong>RaSa Talk</strong>
-    <span id="netBadge" class="pill">Connecting...</span>
-    <select id="scope">
-      <option value="WORLD">Online: World</option>
-      <option value="INDIA">Online: All India</option>
-      <option value="OFFLINE_NEARBY">Offline: Nearby Fallback</option>
-    </select>
-    <span class="pill">Phone Hidden</span>
+    <div class="brand-group">
+      <strong style="font-size:17px;">RaSa Talk</strong>
+      <span id="netBadge" class="pill">Connecting...</span>
+      <select id="scope" aria-label="Chat Scope">
+        <option value="WORLD">Online: World</option>
+        <option value="INDIA">Online: All India</option>
+        <option value="PRIVATE_ROOM">Private Room (PIN)</option>
+        <option value="OFFLINE_NEARBY">Offline: Nearby Fallback</option>
+      </select>
+      <span class="pill">Phone Hidden</span>
+    </div>
+    <div class="row">
+      <button id="toggleSetupBtn" class="ghost" type="button">Setup / Key</button>
+      <button id="installBtn" class="blue" type="button" style="display:none;">Install App</button>
+    </div>
   </header>
 
   <main>
-    <section class="card">
-      <div class="row">
-        <input id="nick" placeholder="Display Name (no phone number)" />
-        <input id="room" placeholder="Room / Topic (e.g., Family, Help)" />
+    <section id="setupCard" class="card setup-box">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>Har Ek Vykti Ka Apna Setup</strong>
+          <div class="muted">Apna naam daalo. Apna Supabase URL + Key save karna ho toh yahan daalo.</div>
+        </div>
+        <button id="closeSetupBtn" class="ghost" type="button">Chhupao</button>
       </div>
-      <div class="row">
-        <textarea id="msg" placeholder="RaSa Talk par message likho (personal address/number mat daalo)..."></textarea>
+      <div class="row" style="margin-top:10px;">
+        <input id="setupNick" placeholder="Tumhara Naam (e.g., Surya)" maxlength="24" />
+        <input id="setupUrl" placeholder="Supabase URL (optional)" />
+        <input id="setupKey" type="password" placeholder="Supabase Anon / Publishable Key (optional)" />
+        <button id="saveSetupBtn" type="button">Save & Start</button>
       </div>
-      <div class="row">
-        <button id="sendBtn">Send Global Chat</button>
-        <button class="blue" id="voiceBtn">Voice Check</button>
-        <button class="blue" id="videoBtn">Video Check</button>
-        <button class="red" id="stopBtn">Stop Call</button>
-      </div>
-      <div id="mediaBox" class="row" style="display:none; align-items:center;">
-        <video id="preview" autoplay playsinline muted></video>
-        <span id="callStatus" class="note">Local preview ready.</span>
-      </div>
-      <p id="statusNote" class="note">Global sync active via Supabase.</p>
     </section>
 
-    <section id="feed" style="display:grid; gap:10px;"></section>
+    <section class="card">
+      <div class="tabs">
+        <button id="tabRoom" class="tab-btn active" type="button">Group / Room Chat</button>
+        <button id="tabDm" class="tab-btn ghost" type="button">Personal Chat (DM)</button>
+      </div>
+
+      <div class="row">
+        <input id="nick" placeholder="Display Name (no phone)" maxlength="24" />
+        <input id="room" placeholder="Room / Topic (e.g., Family)" value="General" maxlength="32" />
+        <input id="pin" type="password" placeholder="Room PIN (Private ke liye)" maxlength="16" style="display:none;" />
+      </div>
+
+      <div id="dmBar" class="row" style="margin-top:8px; display:none;">
+        <input id="dmTarget" placeholder="Personal DM kisko bhejna hai? (Naam)" maxlength="24" />
+        <button id="openDmBtn" class="purple" type="button">Chat Kholo</button>
+        <div id="dmChips" class="chips"></div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <textarea id="msg" placeholder="Message likho (personal number/address mat daalo)..."></textarea>
+      </div>
+
+      <div class="row" style="margin-top:8px;">
+        <input id="mediaInput" type="file" accept="image/*,video/*,audio/*,.pdf,.txt,.zip" />
+        <span id="mediaName" class="muted"></span>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <button id="sendBtn" type="button">Send Message</button>
+        <button id="voiceCallBtn" class="blue" type="button">Voice Call</button>
+        <button id="videoCallBtn" class="blue" type="button">Video Call</button>
+        <button id="acceptCallBtn" class="purple" type="button" style="display:none;">Accept Call</button>
+        <button id="muteBtn" class="ghost" type="button">Mute</button>
+        <button id="camBtn" class="ghost" type="button">Cam Off</button>
+        <button id="hangupBtn" class="red" type="button">Stop Call</button>
+      </div>
+
+      <div id="statusNote" class="muted" style="margin-top:8px;">Ready.</div>
+    </section>
+
+    <section id="callBox" class="card" style="display:none;">
+      <strong id="callStatus">Call active</strong>
+      <div class="call-grid">
+        <div>
+          <div class="muted">Tumhara Camera</div>
+          <video id="localVideo" autoplay muted playsinline></video>
+        </div>
+        <div>
+          <div class="muted">Doosre Ka Camera / Audio</div>
+          <video id="remoteVideo" autoplay playsinline></video>
+        </div>
+      </div>
+    </section>
+
+    <section id="feed"></section>
   </main>
 
   <script type="module">
     import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-    const SUPABASE_URL = 'https://jjhjvjbknamiboygqzvs.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_JtvwBbc38JD3KBjJC9IGAA_5BH2Rau8';
+    const DEFAULT_SUPABASE_URL = 'https://jjhjvjbknamiboygqzvs.supabase.co';
+    const DEFAULT_SUPABASE_KEY = 'YAHAN_POORI_PUBLISHABLE_KEY_PASTE_KARO';
 
-    const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
-    const POSTS_KEY = 'rasa_talk_cache_v1';
+    const CONFIG_KEY = 'rasa_talk_config_v1';
+    const PROFILE_KEY = 'rasa_talk_profile_v1';
+    const CACHE_KEY = 'rasa_talk_cache_v4';
     const BLK_KEY = 'rasa_talk_blocked_v1';
-    let posts = JSON.parse(localStorage.getItem(POSTS_KEY) || '[]');
-    let stream = null;
+    const DEL_ME_KEY = 'rasa_talk_del_me_v1';
+    const DEL_ALL_KEY = 'rasa_talk_del_all_v1';
 
-    const getBlk = () => new Set(JSON.parse(localStorage.getItem(BLK_KEY) || '[]'));
-    const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    const jsEsc = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const clientId = 'c_' + Math.random().toString(36).slice(2, 10);
+
+    function safeParse(raw, fallback) {
+      try { return JSON.parse(raw) ?? fallback; } catch { return fallback; }
+    }
+
+    function getConfig() {
+      const saved = safeParse(localStorage.getItem(CONFIG_KEY), {});
+      return {
+        url: (saved.url || '').trim() || DEFAULT_SUPABASE_URL,
+        key: (saved.key || '').trim() || DEFAULT_SUPABASE_KEY
+      };
+    }
+
+    let cfg = getConfig();
+    let sb = createClient(cfg.url, cfg.key);
+
+    let posts = safeParse(localStorage.getItem(CACHE_KEY), []);
+    let blockedUsers = new Set(safeParse(localStorage.getItem(BLK_KEY), []));
+    let delMe = new Set(safeParse(localStorage.getItem(DEL_ME_KEY), []));
+    let delAll = new Set(safeParse(localStorage.getItem(DEL_ALL_KEY), []));
+
+    let activeTab = 'ROOM';
+    let attachedMedia = null;
+    let signalChannel = null;
+    let peerConn = null;
+    let localStream = null;
+    let pendingOffer = null;
+    let pendingIce = [];
+    let isMuted = false;
+    let isCamOff = false;
+    let deferredInstall = null;
+
+    const el = (id) => document.getElementById(id);
 
     function setBadge(text) {
-      document.getElementById('netBadge').textContent = text;
+      el('netBadge').textContent = text;
     }
 
-    function render() {
-      const scope = document.getElementById('scope').value;
-      const blk = getBlk();
-      const visible = posts.filter(p => !blk.has(p.nick) && (scope === 'OFFLINE_NEARBY' ? true : p.scope === scope));
-      document.getElementById('feed').innerHTML = visible.map(p => `
-        <article class="card">
-          <div>
-            <span class="pill">${esc(p.scope)}</span>
-            <span class="pill">${esc(p.room)}</span>
-            <strong>${esc(p.nick)}</strong>
-          </div>
-          <p style="margin:8px 0;">${esc(p.text)}</p>
-          <button class="red" onclick="blockUser('${jsEsc(p.nick)}')">Block & Report</button>
-        </article>
-      `).join('') || '<div class="card" style="color:#94a3b8;">Is mode mein abhi koi message nahi hai.</div>';
+    function saveProfile() {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify({
+        nick: el('nick').value.trim(),
+        room: el('room').value.trim() || 'General',
+        scope: el('scope').value,
+        dmTarget: el('dmTarget').value.trim()
+      }));
     }
 
-    window.blockUser = (nick) => {
-      const s = getBlk();
-      s.add(nick);
-      localStorage.setItem(BLK_KEY, JSON.stringify([...s]));
-      render();
-    };
+    function saveSets() {
+      localStorage.setItem(BLK_KEY, JSON.stringify([...blockedUsers]));
+      localStorage.setItem(DEL_ME_KEY, JSON.stringify([...delMe]));
+      localStorage.setItem(DEL_ALL_KEY, JSON.stringify([...delAll]));
+    }
+
+    function esc(s = '') {
+      return String(s).replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function jsEsc(s = '') {
+      return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    async function sha256(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function packPayload(obj) {
+      return 'RASA_JSON:' + JSON.stringify(obj);
+    }
+
+    function unpackPayload(rawText = '') {
+      if (typeof rawText === 'string' && rawText.startsWith('RASA_JSON:')) {
+        const parsed = safeParse(rawText.slice(10), null);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+      return { text: rawText, dmTo: '', media: null, deletedAll: false };
+    }
+
+    function updateScopeUI() {
+      const isPriv = el('scope').value === 'PRIVATE_ROOM';
+      el('pin').style.display = isPriv ? 'inline-block' : 'none';
+    }
+
+    function updateTabsUI() {
+      const isDm = activeTab === 'DM';
+      el('tabRoom').className = isDm ? 'tab-btn ghost' : 'tab-btn active';
+      el('tabDm').className = isDm ? 'tab-btn active' : 'tab-btn ghost';
+      el('dmBar').style.display = isDm ? 'flex' : 'none';
+    }
+
+    async function getCurrentScopeKey() {
+      const scope = el('scope').value;
+      if (scope !== 'PRIVATE_ROOM') return scope;
+      const pin = el('pin').value.trim();
+      if (!pin) return 'PRIVATE_ROOM_NO_PIN';
+      const room = (el('room').value.trim() || 'General').toLowerCase();
+      return 'PIN_' + (await sha256(`${room}::${pin}`)).slice(0, 16);
+    }
+
+    async function getCallRoomKey() {
+      const base = (el('room').value.trim() || 'General').toLowerCase();
+      const pin = el('pin').value.trim();
+      return pin ? 'call_' + (await sha256(`${base}::${pin}`)).slice(0, 16) : 'call_' + base;
+    }
+
+    function initRealtime() {
+      try { if (signalChannel) sb.removeChannel(signalChannel); } catch {}
+
+      sb.channel('rasa-msg-stream')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, async (payload) => {
+          if (payload.eventType === 'INSERT') {
+            if (!posts.some((p) => p.id === payload.new.id)) posts = [payload.new, ...posts];
+          } else if (payload.eventType === 'UPDATE') {
+            posts = posts.map((p) => (p.id === payload.new.id ? payload.new : p));
+          } else if (payload.eventType === 'DELETE') {
+            posts = posts.filter((p) => p.id !== payload.old.id);
+          }
+          localStorage.setItem(CACHE_KEY, JSON.stringify(posts));
+          await renderFeed();
+        })
+        .subscribe();
+
+      signalChannel = sb.channel('rasa-call-signal', { config: { broadcast: { self: false } } })
+        .on('broadcast', { event: 'offer' }, async ({ payload }) => {
+          if (!payload || payload.from === clientId) return;
+          if (payload.roomKey !== (await getCallRoomKey())) return;
+          pendingOffer = payload;
+          el('callBox').style.display = 'block';
+          el('callStatus').textContent = `${payload.caller} ki ${payload.withVideo ? 'Video' : 'Voice'} call aa rahi hai!`;
+          el('acceptCallBtn').style.display = 'inline-block';
+        })
+        .on('broadcast', { event: 'answer' }, async ({ payload }) => {
+          if (!payload || payload.to !== clientId || !peerConn) return;
+          await peerConn.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          el('callStatus').textContent = 'Call connected!';
+        })
+        .on('broadcast', { event: 'ice' }, async ({ payload }) => {
+          if (!payload || payload.from === clientId) return;
+          if (payload.roomKey !== (await getCallRoomKey())) return;
+          if (peerConn?.remoteDescription) {
+            await peerConn.addIceCandidate(new RTCIceCandidate(payload.candidate));
+          } else {
+            pendingIce.push(payload.candidate);
+          }
+        })
+        .on('broadcast', { event: 'hangup' }, async ({ payload }) => {
+          if (!payload || payload.from === clientId) return;
+          if (payload.roomKey === (await getCallRoomKey())) stopCall(false);
+        })
+        .on('broadcast', { event: 'delete_all' }, async ({ payload }) => {
+          if (!payload?.key) return;
+          delAll.add(payload.key);
+          saveSets();
+          await renderFeed();
+        })
+        .subscribe();
+    }
 
     async function loadMessages() {
-      if (!navigator.onLine) {
-        setBadge('OFFLINE (Local Cache)');
-        render();
-        return;
-      }
-      const { data, error } = await sb
-        .from('messages')
-        .select('*')
-        .order('id', { ascending: false })
-        .limit(50);
-
-      if (error) {
-        setBadge('LOCAL FALLBACK');
-        document.getElementById('statusNote').textContent = 'DB error: ' + error.message;
-      } else {
+      try {
+        const { data, error } = await sb
+          .from('messages')
+          .select('*')
+          .order('id', { ascending: false })
+          .limit(120);
+        if (error) throw error;
         posts = data || [];
-        localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
-        setBadge('ONLINE (Global Live)');
-        document.getElementById('statusNote').textContent = 'Global sync active via Supabase.';
+        localStorage.setItem(CACHE_KEY, JSON.stringify(posts));
+        setBadge('ONLINE (Live)');
+        el('statusNote').textContent = 'Supabase connected.';
+      } catch (e) {
+        setBadge('OFFLINE / DB CHECK');
+        el('statusNote').textContent = 'DB error: ' + (e.message || e);
       }
-      render();
+      await renderFeed();
     }
 
-    document.getElementById('sendBtn').onclick = async () => {
-      const nick = (document.getElementById('nick').value.trim() || 'Guest').slice(0, 24);
-      const room = (document.getElementById('room').value.trim() || 'General').slice(0, 24);
-      const text = document.getElementById('msg').value.trim();
-      if (!text) return;
-      const scope = navigator.onLine ? document.getElementById('scope').value : 'OFFLINE_NEARBY';
-
-      document.getElementById('msg').value = '';
-
-      if (!navigator.onLine) {
-        posts = [{ id: Date.now(), nick, room, scope, text }, ...posts];
-        localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
-        render();
-        return;
+    function renderDmChips() {
+      const me = (el('nick').value.trim() || '').toLowerCase();
+      const peers = new Set();
+      for (const p of posts) {
+        const info = unpackPayload(p.text);
+        if (!info.dmTo) continue;
+        const from = (p.nick || '').trim();
+        const to = (info.dmTo || '').trim();
+        if (me && from.toLowerCase() === me && to) peers.add(to);
+        if (me && to.toLowerCase() === me && from) peers.add(from);
       }
+      el('dmChips').innerHTML = [...peers].map((name) =>
+        `<button class="ghost" type="button" onclick="window.__pickDm('${jsEsc(name)}')">${esc(name)}</button>`
+      ).join('');
+    }
 
-      const { error } = await sb.from('messages').insert([{ nick, room, scope, text }]);
-      if (error) {
-        document.getElementById('statusNote').textContent = 'Send error: ' + error.message;
-      } else {
-        await loadMessages();
-      }
+    async function renderFeed() {
+      renderDmChips();
+      const scope = el('scope').value;
+      const scopeKey = await getCurrentScopeKey();
+      const me = (el('nick').value.trim() || '').toLowerCase();
+      const dmTarget = (el('dmTarget').value.trim() || '').toLowerCase();
+
+      const visible = posts.filter((p) => {
+        if (blockedUsers.has((p.nick || '').toLowerCase())) return false;
+        const key = String(p.id ?? p.created_at ?? '');
+        if (delMe.has(key)) return false;
+
+        const info = unpackPayload(p.text);
+        if (scope === 'PRIVATE_ROOM') {
+          if (p.scope !== scopeKey) return false;
+        } else if (scope === 'INDIA') {
+          if (p.scope !== 'INDIA' && p.scope !== 'WORLD') return false;
+        } else if (scope === 'WORLD') {
+          if (p.scope === 'PRIVATE_ROOM' || String(p.scope || '').startsWith('PIN_')) return false;
+        }
+
+        if (activeTab === 'DM') {
+          if (!info.dmTo) return false;
+          const from = (p.nick || '').toLowerCase();
+          const to = info.dmTo.toLowerCase();
+          if (!me) return false;
+          if (dmTarget) {
+            return (from === me && to === dmTarget) || (from === dmTarget && to === me);
+          }
+          return from === me || to === me;
+        }
+        return !info.dmTo;
+      });
+
+      el('feed').innerHTML = visible.length ? visible.map((p) => {
+        const key = String(p.id ?? p.created_at ?? '');
+        const info = unpackPayload(p.text);
+        const isDeleted = info.deletedAll || delAll.has(key);
+        const other = (p.nick || '').toLowerCase() === me ? info.dmTo : p.nick;
+
+        let mediaHtml = '';
+        if (!isDeleted && info.media?.dataUrl) {
+          const m = info.media;
+          if (m.type.startsWith('image/')) mediaHtml = `<div class="media-preview"><img src="${m.dataUrl}" alt="${esc(m.name)}" /></div>`;
+          else if (m.type.startsWith('video/')) mediaHtml = `<div class="media-preview"><video src="${m.dataUrl}" controls playsinline></video></div>`;
+          else if (m.type.startsWith('audio/')) mediaHtml = `<div class="media-preview"><audio src="${m.dataUrl}" controls></audio></div>`;
+          else mediaHtml = `<div class="media-preview"><a href="${m.dataUrl}" download="${esc(m.name)}">Download ${esc(m.name)}</a></div>`;
+        }
+
+        return `
+          <article class="post">
+            <div class="meta">
+              <span class="tag">${esc(info.dmTo ? 'DM' : (p.scope || 'WORLD'))}</span>
+              <span class="tag">${esc(p.room || 'General')}</span>
+              <strong>${esc(p.nick || 'Guest')}</strong>
+              ${info.dmTo ? `<span class="muted">→ ${esc(info.dmTo)}</span>` : ''}
+            </div>
+            <div>${isDeleted ? '<em class="muted">Message deleted for everyone</em>' : esc(info.text || '')}</div>
+            ${mediaHtml}
+            <div class="row" style="margin-top:8px;">
+              ${!isDeleted && info.dmTo && other ? `<button class="purple" type="button" onclick="window.__pickDm('${jsEsc(other)}')">Reply DM</button>` : ''}
+              <button class="ghost" type="button" onclick="window.__delMe('${jsEsc(key)}')">Delete for Me</button>
+              <button class="red" type="button" onclick="window.__delAll(${p.id ?? 'null'}, '${jsEsc(key)}')">Delete for Everyone</button>
+              <button class="red" type="button" onclick="window.__block('${jsEsc(p.nick || '')}')">Block</button>
+            </div>
+          </article>
+        `;
+      }).join('') : '<div class="card muted">Abhi koi message nahi hai.</div>';
+    }
+
+    window.__pickDm = (name) => {
+      activeTab = 'DM';
+      updateTabsUI();
+      el('dmTarget').value = name;
+      saveProfile();
+      renderFeed();
     };
 
-    async function startMedia(withVideo) {
-      if (!navigator.onLine) return;
-      stopMedia();
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
-        document.getElementById('mediaBox').style.display = 'flex';
-        document.getElementById('preview').srcObject = stream;
-        document.getElementById('callStatus').textContent = withVideo ? 'Video + Mic active (local preview only).' : 'Mic active (local preview only).';
-      } catch {
-        document.getElementById('callStatus').textContent = 'Permission denied or device not found.';
+    window.__delMe = (key) => {
+      delMe.add(key);
+      saveSets();
+      renderFeed();
+    };
+
+    window.__delAll = async (id, key) => {
+      delAll.add(key);
+      saveSets();
+      const target = posts.find((p) => String(p.id ?? p.created_at ?? '') === key);
+      if (target) {
+        const info = unpackPayload(target.text);
+        info.deletedAll = true;
+        info.text = '';
+        info.media = null;
+        target.text = packPayload(info);
+        localStorage.setItem(CACHE_KEY, JSON.stringify(posts));
       }
-    }
-
-    function stopMedia() {
-      stream?.getTracks().forEach(t => t.stop());
-      stream = null;
-      document.getElementById('preview').srcObject = null;
-      document.getElementById('mediaBox').style.display = 'none';
-    }
-
-    document.getElementById('voiceBtn').onclick = () => startMedia(false);
-    document.getElementById('videoBtn').onclick = () => startMedia(true);
-    document.getElementById('stopBtn').onclick = stopMedia;
-    document.getElementById('scope').onchange = render;
-
-    sb.channel('rasa-messages')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
-        if (!posts.some(p => p.id === payload.new.id)) {
-          posts = [payload.new, ...posts];
-          localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
-          render();
-        }
-      })
-      .subscribe();
-
-    window.addEventListener('online', loadMessages);
-    window.addEventListener('offline', () => setBadge('OFFLINE (Local Cache)'));
-    render();
-    loadMessages();
-  </script>
-</body>
-</html>
+      if (id !== null && id !== undefined) {
